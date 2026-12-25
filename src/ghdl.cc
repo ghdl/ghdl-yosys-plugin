@@ -438,10 +438,12 @@ static void add_attributes_from_instance(RTLIL::Module *module, RTLIL::AttrObjec
 	add_attributes_chain(module, obj, get_instance_first_attribute (inst));
 }
 
-//  Set the src attribute of CELL to the location of INST, like the verilog
-//  frontend does.  It is used to report the results of formal verification.
-static void add_src_from_instance(Cell *cell, Instance inst)
+//  Set the src attribute of OBJ (a cell, a wire or a memory of MODULE) to the
+//  location of INST, like the verilog frontend does.  Keep an existing one.
+static void add_src_from_instance(RTLIL::Module *module, RTLIL::AttrObject &obj, Instance inst)
 {
+	if (obj.has_attribute(ID::src))
+		return;
 	unsigned int loc = netlists__locations__get_location(inst.id);
 	//  No_Location
 	if (loc == 0)
@@ -453,7 +455,7 @@ static void add_src_from_instance(Cell *cell, Instance inst)
 	int col = files_map__location_file_line_to_col(loc, file, line);
 	Name_Id name = { files_map__get_file_name(file) };
 
-	set_any_attribute(cell->module, *cell, ID::src, RTLIL::Const(stringf("%s:%d.%d", get_cstr(name), line, col)));
+	set_any_attribute(module, obj, ID::src, RTLIL::Const(stringf("%s:%d.%d", get_cstr(name), line, col)));
 }
 
 //  Extract the polarity from net N (output of an edge gate).
@@ -541,10 +543,12 @@ static void import_memory(Design *design, RTLIL::Module *module, std::vector<RTL
 
 	//  Set attributes.
 	add_attributes_from_instance(module, *mem, inst);
+	add_src_from_instance(module, *mem, inst);
 
 	//  Initial value
 	if (get_id(inst) == Id_Memory_Init) {
 		Cell *init = module->addCell(mem_str + "$init", ID($meminit_v2));
+		add_src_from_instance(module, *init, inst);
 		init->parameters[ID::MEMID] = Const(mem_str);
 		init->parameters[ID::ABITS] = Const(abits);
 		init->parameters[ID::WIDTH] = Const(width);
@@ -595,6 +599,8 @@ static void import_memory(Design *design, RTLIL::Module *module, std::vector<RTL
 		default:
 			log_abort();
 		}
+
+		add_src_from_instance(module, *p, port_inst);
 
 		// Common parameters
 		p->parameters[ID::MEMID] = Const(mem_str);
@@ -878,6 +884,7 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 
 			//  Attributes
 			add_attributes_from_instance(module, *wire, inst);
+			add_src_from_instance(module, *wire, inst);
 			break;
 		}
 		case Id_Output:
@@ -934,6 +941,7 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 	     inst = get_next_instance(inst)) {
 		Module_Id id = get_id(inst);
 		Sname iname = get_instance_name(inst);
+		int nbr_cells = module->cells_.size();
 		switch (id) {
 #define IN(N) get_src(net_map, get_input_net(inst, (N)))
 #define OUT(N) get_src(net_map, get_output(inst, (N)))
@@ -1202,14 +1210,14 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 			module->connect(IN(1), IN(0));
 			break;
 		case Id_Assert:
-			add_src_from_instance(module->addAssert(to_str(iname), IN(0), State::S1), inst);
+			module->addAssert(to_str(iname), IN(0), State::S1);
 			break;
 		case Id_Assume:
-			add_src_from_instance(module->addAssume(to_str(iname), IN(0), State::S1), inst);
+			module->addAssume(to_str(iname), IN(0), State::S1);
 			break;
 		case Id_Cover:
 		case Id_Assert_Cover:
-			add_src_from_instance(module->addCover(to_str(iname), IN(0), State::S1), inst);
+			module->addCover(to_str(iname), IN(0), State::S1);
 			break;
 		case Id_Allconst:
 			add_formal_input(module, net_map, inst, "$allconst");
@@ -1267,6 +1275,11 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 			              to_str(get_module_name(get_module(inst))).c_str());
 			return nullptr;
 		}
+
+		//  All the cells created for INST have its location.
+		//  Cells are only added here, and the dict starts with the last ones.
+		for (int i = GetSize(module->cells_) - nbr_cells - 1; i >= 0; i--)
+			add_src_from_instance(module, *module->cells_.element(i)->second, inst);
 	}
 
 	for (auto i : memories) {
@@ -1290,6 +1303,7 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 		switch(get_id(inst)) {
 		case Id_Output:
 			add_attributes_from_instance(module, *wire, inst);
+			add_src_from_instance(module, *wire, inst);
 			break;
 		default:
 			break;
