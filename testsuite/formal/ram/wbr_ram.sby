@@ -6,7 +6,7 @@ bmc: mode bmc
 bmc: depth 10
 
 [engines]
-smtbmc z3
+smtbmc yices
 
 [script]
 ghdl --std=08 wbr_ram.vhd -e wbr_ram
