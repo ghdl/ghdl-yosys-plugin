@@ -1178,7 +1178,10 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 			break;
 		case Id_Signal:
 		case Id_Isignal:
-			module->connect(OUT (0), IN (0));
+			//  Not driven by a gate if connected to an inout port of
+			//  a cell.
+			if (get_input_net(inst, 0).id != 0)
+				module->connect(OUT (0), IN (0));
 			break;
 		case Id_Output:
 		case Id_Port:
