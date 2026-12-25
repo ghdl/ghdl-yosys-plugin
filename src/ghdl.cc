@@ -450,7 +450,7 @@ static void add_src_from_instance(Cell *cell, Instance inst)
 	int col = files_map__location_file_line_to_col(loc, file, line);
 	Name_Id name = { files_map__get_file_name(file) };
 
-	cell->set_src_attribute(stringf("%s:%d.%d", get_cstr(name), line, col));
+	set_any_attribute(cell->module, *cell, ID::src, RTLIL::Const(stringf("%s:%d.%d", get_cstr(name), line, col)));
 }
 
 //  Extract the polarity from net N (output of an edge gate).
