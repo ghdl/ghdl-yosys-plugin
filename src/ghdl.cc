@@ -30,6 +30,7 @@ USING_YOSYS_NAMESPACE
 
 #ifdef YOSYS_ENABLE_GHDL
 
+#include <list>
 #include "ghdl/synth.h"
 
 using namespace GhdlSynth;
@@ -1343,6 +1344,8 @@ std::vector<RTLIL::Module *> GhdlModule::cache;
 RTLIL::IdString GhdlModule::derive(RTLIL::Design *design, const dict<RTLIL::IdString, RTLIL::Const> &parameters, bool)
 {
 	vector<struct Pval_Cstring_tuple> assocs;
+	//  Keep the names until the call: ASSOCS has only pointers to them.
+	std::list<std::string> names;
 	GhdlSynth::synth_instance_type *inst;
 
 	log("VHDL derive %s\n", TO_STR(design, this->name));
@@ -1361,10 +1364,10 @@ RTLIL::IdString GhdlModule::derive(RTLIL::Design *design, const dict<RTLIL::IdSt
 		for (unsigned i = 0; i < wd; i++) {
 			switch(it.second[i]) {
 			case State::S0: break;
-			case State::S1: el.va |= (1 << i); break;
-			case State::Sz: el.va |= (1 << i); /* Fallthrough */
+			case State::S1: el.va |= (1u << (i & 0x1f)); break;
+			case State::Sz: el.va |= (1u << (i & 0x1f)); /* Fallthrough */
 			case State::Sx:
-			default: el.zx |= (1 << i);
+			default: el.zx |= (1u << (i & 0x1f));
 			}
 			if ((i & 0x1f) == 0x1f || i == wd - 1) {
 				write_pval(pv, i >> 5, el);
@@ -1374,7 +1377,8 @@ RTLIL::IdString GhdlModule::derive(RTLIL::Design *design, const dict<RTLIL::IdSt
 		}
 
 		//  Skip leading '\\' of parameter name
-		assocs.push_back({TO_STR(design, it.first).c_str() + 1, pv});
+		names.push_back(TO_STR(design, it.first).substr(1));
+		assocs.push_back({names.back().c_str(), pv});
 	}
 
 	inst = libghdl_synth__ghdl_synth_with_params(this->node, assocs.data(), assocs.size());
