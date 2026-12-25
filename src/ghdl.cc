@@ -33,6 +33,13 @@ USING_YOSYS_NAMESPACE
 
 using namespace GhdlSynth;
 
+//  Source locations.  These functions are not declared in ghdl/synth.h.
+extern "C" unsigned int netlists__locations__get_location(unsigned int inst);
+extern "C" unsigned int files_map__location_to_file(unsigned int loc);
+extern "C" int files_map__location_file_to_line(unsigned int loc, unsigned int file);
+extern "C" int files_map__location_file_line_to_col(unsigned int loc, unsigned int file, int line);
+extern "C" unsigned int files_map__get_file_name(unsigned int file);
+
 static Name_Id nameid_gclk = {0};
 
 // Convert an Sname_User to a string.  Deals with extended names
@@ -425,6 +432,24 @@ static void add_attributes_chain(Design *design, RTLIL::AttrObject &obj, Attribu
 static void add_attributes_from_instance(Design *design, RTLIL::AttrObject &obj, Instance inst)
 {
 	add_attributes_chain(design, obj, get_instance_first_attribute (inst));
+}
+
+//  Set the src attribute of CELL to the location of INST, like the verilog
+//  frontend does.  It is used to report the results of formal verification.
+static void add_src_from_instance(Cell *cell, Instance inst)
+{
+	unsigned int loc = netlists__locations__get_location(inst.id);
+	//  No_Location
+	if (loc == 0)
+		return;
+	unsigned int file = files_map__location_to_file(loc);
+	if (file == 0)
+		return;
+	int line = files_map__location_file_to_line(loc, file);
+	int col = files_map__location_file_line_to_col(loc, file, line);
+	Name_Id name = { files_map__get_file_name(file) };
+
+	cell->set_src_attribute(stringf("%s:%d.%d", get_cstr(name), line, col));
 }
 
 //  Extract the polarity from net N (output of an edge gate).
@@ -1165,14 +1190,14 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 			module->connect(IN(1), IN(0));
 			break;
 		case Id_Assert:
-			module->addAssert(to_str(iname), IN(0), State::S1);
+			add_src_from_instance(module->addAssert(to_str(iname), IN(0), State::S1), inst);
 			break;
 		case Id_Assume:
-			module->addAssume(to_str(iname), IN(0), State::S1);
+			add_src_from_instance(module->addAssume(to_str(iname), IN(0), State::S1), inst);
 			break;
 		case Id_Cover:
 		case Id_Assert_Cover:
-			module->addCover(to_str(iname), IN(0), State::S1);
+			add_src_from_instance(module->addCover(to_str(iname), IN(0), State::S1), inst);
 			break;
 		case Id_Allconst:
 			add_formal_input(module, net_map, inst, "$allconst");

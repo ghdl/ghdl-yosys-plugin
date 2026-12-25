@@ -1,0 +1,6 @@
+vunit cnt_props (cnt(rtl)) {
+  default clock is rising_edge(clk);
+  m_en : assume always en = '1';
+  a_psl : assert always c <= 9;
+  c_psl : cover {c = 9};
+}
