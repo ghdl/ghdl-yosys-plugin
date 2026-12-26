@@ -27,6 +27,7 @@
 #include "kernel/celltypes.h"
 #include "kernel/ff.h"
 #include "kernel/log.h"
+#include "compat.h"
 #include "kernel/mem.h"
 #include "kernel/register.h"
 #include "kernel/sigtools.h"
@@ -432,7 +433,7 @@ void dump_sigspec(std::ostream &f, const RTLIL::SigSpec &sig)
 	}
 }
 
-void dump_attributes(std::ostream &f, std::string indent, dict<RTLIL::IdString, RTLIL::Const> &attributes)
+void dump_attributes(std::ostream &f, std::string indent, const dict<RTLIL::IdString, RTLIL::Const> &attributes)
 {
 	if (noattr)
 		return;
@@ -451,7 +452,7 @@ void dump_wire(std::ostream &f, std::string indent, RTLIL::Wire *wire)
 	if (wire->port_id)
 		return;
 
-	dump_attributes(f, indent, wire->attributes);
+	dump_attributes(f, indent, get_all_attributes(wire->module, *wire));
 	std::string signame = id(wire->name);
 	f << indent << "signal " << signame << " : " << vhdl_type_str(wire->width);
 
@@ -475,7 +476,7 @@ void dump_wire(std::ostream &f, std::string indent, RTLIL::Wire *wire)
 // Emit a port declaration line for entity
 void dump_port(std::ostream &f, std::string indent, RTLIL::Wire *wire)
 {
-	dump_attributes(f, indent, wire->attributes);
+	dump_attributes(f, indent, get_all_attributes(wire->module, *wire));
 	f << indent << id(wire->name) << " : ";
 	if (wire->port_input && !wire->port_output)
 		f << "in ";
@@ -1289,7 +1290,7 @@ bool dump_cell_expr(std::ostream &f, std::string indent, RTLIL::Cell *cell)
 			if (ff.has_srst)
 				val_srst = chunky ? ff.val_srst[i] : ff.val_srst;
 
-			dump_attributes(f, indent, cell->attributes);
+			dump_attributes(f, indent, get_all_attributes(cell->module, *cell));
 
 			if (ff.has_clk) {
 				// === Clocked flip-flops ===
@@ -1904,7 +1905,7 @@ void dump_cell(std::ostream &f, std::string indent, RTLIL::Cell *cell)
 	for (auto &pi : port_intermediates)
 		port_tmp_map[pi.second.first] = pi.first;
 
-	dump_attributes(f, indent, cell->attributes);
+	dump_attributes(f, indent, get_all_attributes(cell->module, *cell));
 
 	f << indent << inst_name << " : " << cell_type_str << "\n";
 

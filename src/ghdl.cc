@@ -19,6 +19,7 @@
 #include "kernel/yosys.h"
 #include "kernel/sigtools.h"
 #include "kernel/log.h"
+#include "compat.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
@@ -411,20 +412,20 @@ static IdString build_attribute_id(Design *design, Attribute attr)
 	return design->twines().add('\\' + string(get_cstr(get_attribute_name(attr))));
 }
 
-static void add_attributes_chain(Design *design, RTLIL::AttrObject &obj, Attribute attr)
+static void add_attributes_chain(RTLIL::Module *module, RTLIL::AttrObject &obj, Attribute attr)
 {
 	while (attr.id != 0) {
-		IdString id = build_attribute_id(design, attr);
-		obj.attributes[id] = build_attribute_val(attr);
+		IdString id = build_attribute_id(module->design, attr);
+		set_any_attribute(module, obj, id, build_attribute_val(attr));
 
 		attr = get_attribute_next(attr);
 	}
 }
 
 //  Convert attributes of INST to OBJ.
-static void add_attributes_from_instance(Design *design, RTLIL::AttrObject &obj, Instance inst)
+static void add_attributes_from_instance(RTLIL::Module *module, RTLIL::AttrObject &obj, Instance inst)
 {
-	add_attributes_chain(design, obj, get_instance_first_attribute (inst));
+	add_attributes_chain(module, obj, get_instance_first_attribute (inst));
 }
 
 //  Extract the polarity from net N (output of an edge gate).
@@ -511,7 +512,7 @@ static void import_memory(Design *design, RTLIL::Module *module, std::vector<RTL
 	mem->size = size;
 
 	//  Set attributes.
-	add_attributes_from_instance(design, *mem, inst);
+	add_attributes_from_instance(module, *mem, inst);
 
 	//  Initial value
 	if (get_id(inst) == Id_Memory_Init) {
@@ -714,7 +715,7 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 				get_input_width(m, idx));
 			wire->port_input = true;
 			wire->port_output = get_inout_flag(m, idx);
-                        add_attributes_chain(design, *wire, get_input_port_first_attribute(m, idx));
+                        add_attributes_chain(module, *wire, get_input_port_first_attribute(m, idx));
 		}
 		Port_Idx nbr_outputs = get_nbr_outputs(m);
 		for (Port_Idx idx = 0; idx < nbr_outputs; idx++) {
@@ -722,7 +723,7 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 				to_str(get_output_name(m, idx)),
 				get_output_width(m, idx));
 			wire->port_output = true;
-                        add_attributes_chain(design, *wire, get_output_port_first_attribute(m, idx));
+                        add_attributes_chain(module, *wire, get_output_port_first_attribute(m, idx));
                 }
 		Param_Idx nbr_params = get_nbr_params(m);
 		for (Param_Idx idx = 0; idx < nbr_params; idx++) {
@@ -747,12 +748,12 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 		wire->port_output = get_inout_flag(m, idx);
 		wire->width = get_width(port);
 		set_src(net_map, port, wire);
-                add_attributes_chain(design, *wire, get_input_port_first_attribute(m, idx));
+                add_attributes_chain(module, *wire, get_input_port_first_attribute(m, idx));
 	}
 
 	Port_Idx nbr_outputs = get_nbr_outputs(m);
 
-	add_attributes_from_instance(design, *module, self_inst);
+	add_attributes_from_instance(module, *module, self_inst);
 
 	//  Vector of gates with at least one inout port, to be fixed.
 	std::vector<Instance> inout_gates;
@@ -848,7 +849,7 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 			set_src(net_map, s, wire);
 
 			//  Attributes
-			add_attributes_from_instance(design, *wire, inst);
+			add_attributes_from_instance(module, *wire, inst);
 			break;
 		}
 		case Id_Output:
@@ -1245,14 +1246,14 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 		wire->port_id = nbr_inputs + idx + 1;
 		wire->port_output = true;
 		wire->width = get_width(output_out);
-		add_attributes_chain(design, *wire, get_output_port_first_attribute(m, idx));
+		add_attributes_chain(module, *wire, get_output_port_first_attribute(m, idx));
 
 		module->connect(wire, get_src(net_map, output_out));
 
 		Instance inst = get_net_parent(output_out);
 		switch(get_id(inst)) {
 		case Id_Output:
-			add_attributes_from_instance(design, *wire, inst);
+			add_attributes_from_instance(module, *wire, inst);
 			break;
 		default:
 			break;
