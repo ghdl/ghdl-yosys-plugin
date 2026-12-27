@@ -34,12 +34,15 @@ USING_YOSYS_NAMESPACE
 
 using namespace GhdlSynth;
 
-//  Source locations.  These functions are not declared in ghdl/synth.h.
+#ifndef GHDLSYNTH_HAS_LOCATIONS
+//  Source locations, for versions of GHDL which don't declare them in
+//  ghdl/synth.h.
 extern "C" unsigned int netlists__locations__get_location(unsigned int inst);
 extern "C" unsigned int files_map__location_to_file(unsigned int loc);
 extern "C" int files_map__location_file_to_line(unsigned int loc, unsigned int file);
 extern "C" int files_map__location_file_line_to_col(unsigned int loc, unsigned int file, int line);
 extern "C" unsigned int files_map__get_file_name(unsigned int file);
+#endif
 
 static Name_Id nameid_gclk = {0};
 
