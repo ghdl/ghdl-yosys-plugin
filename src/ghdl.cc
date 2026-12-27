@@ -1135,7 +1135,12 @@ static RTLIL::Module *import_module(RTLIL::Design *design, GhdlSynth::Module m)
 				GhdlSynth::Module submod = get_module(inst);
 				Port_Idx nbr_inputs = get_nbr_inputs(submod);
 				for (Port_Idx idx = 0; idx < nbr_inputs; idx++) {
-					cell->setPort(to_str(get_input_name(submod, idx)), IN(idx));
+					RTLIL::SigSpec sig = IN(idx);
+					//  An open inout port has the value X, but the
+					//  cell may drive it: connect a new wire.
+					if (get_inout_flag(submod, idx) && sig.is_fully_undef())
+						sig = module->addWire(NEW_ID, sig.size());
+					cell->setPort(to_str(get_input_name(submod, idx)), sig);
 				}
 				Port_Idx nbr_outputs = get_nbr_outputs(submod);
 				for (Port_Idx idx = 0; idx < nbr_outputs; idx++) {
